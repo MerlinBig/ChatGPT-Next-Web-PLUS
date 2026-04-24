@@ -1,0 +1,43 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: next-chatllm-plus:latest
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.production
+    environment:
+      - PYTHON_SERVICE_URL=http://python-service:8000
+    depends_on:
+      - python-service
+    restart: unless-stopped
+
+  # 共享 Python 服务：后续新的 Python 子服务直接在 python-service/routers/ 下
+  # 加一个路由模块，并在 main.py 中 include_router 即可，无需再起镜像。
+  python-service:
+    build:
+      context: ./python-service
+      dockerfile: Dockerfile
+    image: python-service:latest
+    env_file:
+      - .env.production
+    environment:
+      - SCRIPTS_DIR=/scripts
+      - WORK_DIR=/workdir
+      - MONGO_URI=${KAOQIN_MONGO_URI:-mongodb://serverMcp:123456@host.docker.internal:27022/serverMcp?authSource=admin}
+      - MONGO_DB=${KAOQIN_MONGO_DB:-serverMcp}
+    volumes:
+      # 原始脚本只读挂载 —— 不复制进镜像，便于迭代
+      - ./servers/kaoqin:/scripts:ro
+      # 工作目录（每个子服务自行按前缀分目录）
+      - python_service_workdir:/workdir
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8811:8000"
+    restart: unless-stopped
+
+volumes:
+  python_service_workdir:

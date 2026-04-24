@@ -81,7 +81,9 @@ export async function POST(req: NextRequest) {
       zip.file(baseName, arrayBuf);
     }
 
-    const content = await zip.generateAsync({ type: 'nodebuffer' });
+    const out = await zip.generateAsync({ type: 'uint8array' });
+    const content = new ArrayBuffer(out.byteLength);
+    new Uint8Array(content).set(out);
 
     return new NextResponse(content, {
       status: 200,

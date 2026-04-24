@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find /d/next/next-chatllm/plus/node_modules/.pnpm/ai@*/node_modules/ai -type d -name \"dist\" -o -name \"src\")",
+      "Bash(xargs grep:*)",
+      "Bash(pnpm add:*)",
+      "Bash(grep -rn \"kaoqin-total\\\\|kaoqin-user\\\\|col_total\\\\|col_user\\\\|insert_many\\\\|to_mongo\\\\|\\\\\\\\.insert\" 实验表格/)"
+    ]
+  }
+}

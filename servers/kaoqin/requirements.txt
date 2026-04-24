@@ -1,0 +1,6 @@
+pandas==2.2.2
+openpyxl==3.1.5
+pymongo==4.7.2
+python-docx==1.1.2
+openai==1.42.0
+xlrd==1.2.0

@@ -2,16 +2,107 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCollection } from '@/app/lib/mongo/mongodb-serverMcp';
 
 let getFileUrlRaw: undefined | ((p: string) => Promise<string>);
+let statObjectRaw: undefined | ((p: string) => Promise<boolean>);
 try {
   // 与 file-url 保持一致的 MinIO 客户端可选依赖
   // @ts-ignore
   const mod = require('@/app/lib/minio-client');
   getFileUrlRaw = mod?.getFileUrlRaw;
+  statObjectRaw = mod?.statObjectRaw;
 } catch {}
 
 export const runtime = 'nodejs';
 
 const DEFAULT_COLLECTION = process.env.TALENT_COLLECTION || 'Talent_202509';
+
+function repairMojibake(value: string) {
+  if (!value) {
+    return value;
+  }
+
+  try {
+    const repaired = Buffer.from(value, 'latin1').toString('utf8');
+    if (repaired && repaired !== value && !repaired.includes('�')) {
+      return repaired;
+    }
+  } catch {}
+
+  return value;
+}
+
+function buildCandidateKeys(path: string) {
+  const normalizedPath = path.trim().replace(/^\/+/, '');
+  const repairedPath = repairMojibake(normalizedPath).trim().replace(/^\/+/, '');
+  const prefix = (process.env.MINIO_PREFIX || 'mcpServer/talent/').replace(/^\/+|\/+$/g, '');
+
+  const variants = Array.from(new Set([normalizedPath, repairedPath].filter(Boolean)));
+
+  return Array.from(
+    new Set(
+      variants.flatMap((variant) => {
+        const baseName = variant.split('/').pop() || variant;
+        return [
+          variant,
+          baseName,
+          prefix ? `${prefix}/${variant}` : variant,
+          prefix ? `${prefix}/${baseName}` : baseName,
+        ].filter(Boolean);
+      }),
+    ),
+  );
+}
+
+function buildDocCandidateKeys(path: string, doc: any) {
+  return Array.from(
+    new Set(
+      [
+        ...buildCandidateKeys(path),
+        ...buildCandidateKeys(doc?.file_path || ''),
+        ...buildCandidateKeys(doc?.path || ''),
+        ...buildCandidateKeys(doc?.source || ''),
+        ...buildCandidateKeys(doc?.result?.filename || ''),
+        ...buildCandidateKeys(doc?.meta?.filename || ''),
+        ...buildCandidateKeys(doc?.basename || ''),
+        ...buildCandidateKeys(doc?.name || ''),
+      ].filter(Boolean),
+    ),
+  );
+}
+
+async function resolveObjectKey(path: string) {
+  const candidates = buildCandidateKeys(path);
+  if (!statObjectRaw) {
+    return candidates[0] || null;
+  }
+
+  for (const candidate of candidates) {
+    try {
+      const exists = await statObjectRaw(candidate);
+      if (exists) {
+        return candidate;
+      }
+    } catch {}
+  }
+
+  return null;
+}
+
+async function resolveObjectKeyFromCandidates(candidates: string[]) {
+  if (!statObjectRaw) {
+    return candidates[0] || null;
+  }
+
+  for (const candidate of candidates) {
+    try {
+      const exists = await statObjectRaw(candidate);
+      if (exists) {
+        return candidate;
+      }
+    } catch {}
+  }
+
+  return null;
+}
 
 async function resolveFileUrl(path: string, collection: string): Promise<string | null> {
   // 1) Mongo 里直接存的 file_url
@@ -26,6 +117,11 @@ async function resolveFileUrl(path: string, collection: string): Promise<string 
         { source: path?.split('/').pop() },
       ],
     });
+    const resolvedKey = await resolveObjectKeyFromCandidates(buildDocCandidateKeys(path, doc));
+    if (resolvedKey && getFileUrlRaw) {
+      const resolvedUrl = await getFileUrlRaw(resolvedKey);
+      if (resolvedUrl) return resolvedUrl;
+    }
     const urlFromDb = doc?.file_url || doc?.url;
     if (urlFromDb) return urlFromDb as string;
   } catch {}
@@ -33,8 +129,11 @@ async function resolveFileUrl(path: string, collection: string): Promise<string 
   // 2) MinIO SDK 生成的临时 URL
   if (getFileUrlRaw) {
     try {
-      const url = await getFileUrlRaw(path);
-      if (url) return url;
+      const resolvedKey = await resolveObjectKey(path);
+      if (resolvedKey) {
+        const url = await getFileUrlRaw(resolvedKey);
+        if (url) return url;
+      }
     } catch {}
   }
 
@@ -42,10 +141,10 @@ async function resolveFileUrl(path: string, collection: string): Promise<string 
   try {
     const PUBLIC_ENDPOINT = process.env.MINIO_ENDPOINT || 'http://localhost:9069';
     const BUCKET = process.env.MINIO_BUCKET || 'next-chatllm-files';
-    const PREFIX = (process.env.MINIO_PREFIX || 'mcpServer/talent/')
-      .replace(/^\/+|\/+$/g, '') + '/';
-    const baseName = path.split('/').pop() || path;
-    const key = path.includes('/') ? path : `${PREFIX}${baseName}`;
+    const key = (await resolveObjectKey(path)) || buildCandidateKeys(path)[0];
+    if (!key) {
+      return null;
+    }
     const publicUrl = `${PUBLIC_ENDPOINT.replace(/\/$/, '')}/${encodeURIComponent(
       BUCKET,
     )}/${key

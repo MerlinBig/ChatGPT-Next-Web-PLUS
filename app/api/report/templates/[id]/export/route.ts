@@ -41,11 +41,13 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
     zip.file("template.json", JSON.stringify(meta, null, 2));
     zip.file("placeholders.json", JSON.stringify(placeholders, null, 2));
     zip.file("template.docx", docxBuf);
-    const out = await zip.generateAsync({ type: "nodebuffer" });
+    const out = await zip.generateAsync({ type: "uint8array" });
+    const body = new ArrayBuffer(out.byteLength);
+    new Uint8Array(body).set(out);
 
     const fileName = safeFileName(doc.name || "template") + ".zip";
 
-    return new NextResponse(out, {
+    return new NextResponse(body, {
       status: 200,
       headers: {
         "Content-Type": "application/zip",

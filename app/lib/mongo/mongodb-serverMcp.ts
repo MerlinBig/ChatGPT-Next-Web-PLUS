@@ -1,6 +1,5 @@
 import "dotenv/config"
 import { MongoClient, Db, Collection, MongoClientOptions, Document } from 'mongodb';
-import { ChatCompletionTool } from "openai/resources";
 
 // 服务器工具接口
 export interface ServerTool {

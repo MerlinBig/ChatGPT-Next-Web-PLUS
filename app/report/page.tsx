@@ -36,7 +36,7 @@ export default function ReportWorkbenchPage() {
   }, []);
 
   return (
-    <div className="flex flex-col h-full bg-slate-50">
+    <div className="flex flex-col w-full h-dvh min-h-0 overflow-hidden bg-slate-50 p-6">
       {/* 顶部：标题 + 操作区 */}
       <ReportToolbar
         title="报告模板工作台"

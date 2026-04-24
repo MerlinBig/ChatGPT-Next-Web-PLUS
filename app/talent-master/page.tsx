@@ -469,16 +469,12 @@ export default function TalentMasterPage() {
 
   const handlePreviewRepo = async (path: string, url?: string) => {
     try {
-      let previewUrl = url;
-      if (!previewUrl) {
-        const res = await fetch(
-          `/api/talent/file-url?path=${encodeURIComponent(path)}`
-        );
-        const data = await res.json();
-        previewUrl = data?.url;
-      }
+      const previewUrl = `/api/talent/file-stream?path=${encodeURIComponent(path)}${
+        selectedCollection ? `&collection=${encodeURIComponent(selectedCollection)}` : ''
+      }`;
       setSelectedPath(path);
       setSelectedUrl(previewUrl);
+      setPreviewScale(1);
       setPreviewOpen(true);
     } catch (e) {
       console.error("preview failed", e);
@@ -487,17 +483,21 @@ export default function TalentMasterPage() {
 
   const handleDownload = async (path: string, url?: string) => {
     try {
-      let downloadUrl = url;
-      if (!downloadUrl) {
-        const res = await fetch(
-          `/api/talent/file-url?path=${encodeURIComponent(path)}`
-        );
-        const data = await res.json();
-        downloadUrl = data?.url;
-      }
-      if (downloadUrl) {
-        window.open(downloadUrl, "_blank");
-      }
+      const proxyUrl = `/api/talent/file-stream?download=1&path=${encodeURIComponent(path)}${
+        selectedCollection ? `&collection=${encodeURIComponent(selectedCollection)}` : ''
+      }`;
+      const res = await fetch(proxyUrl);
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      const baseName = path.split('/')?.pop() || 'resume.pdf';
+      a.download = baseName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
     } catch (e) {
       console.error("download failed", e);
     }
@@ -712,7 +712,7 @@ export default function TalentMasterPage() {
   };
 
   return (
-    <div className="mx-auto cloud-disk dark-bg-white flex flex-col w-full h-full">
+    <div className="cloud-disk dark-bg-white flex flex-col w-full h-dvh min-h-0 overflow-hidden p-6">
       {/* Header: title on top, search + actions below */}
       <div className="flex-shrink-0 pb-6">
         <h1 className="text-2xl font-bold text-gray-900 dark-text-gray-900 pb-2">
@@ -782,13 +782,13 @@ export default function TalentMasterPage() {
           >
             清除筛选
           </Button>
-          <Button
+          {/* <Button
             variant={showAnalysis ? "default" : "secondary"}
             onClick={() => setShowAnalysis((v) => !v)}
             className="h-10 px-5 text-xs"
           >
             智能分析
-          </Button>
+          </Button> */}
         </div>
         {/* Selected filter chips (显示已选) */}
         <div className="mt-2 min-h-[20px]" id="filters-panel">

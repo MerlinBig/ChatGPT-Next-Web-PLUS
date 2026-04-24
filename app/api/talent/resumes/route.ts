@@ -20,8 +20,10 @@ export async function GET(req: NextRequest) {
       : await cursor.skip((page - 1) * pageSize).limit(pageSize).toArray()
 
     const items = docs.map((d: any) => {
-      const path = d.file_path || d.path || d._id?.toString?.() || ''
-      const fileName = d.basename || d.name || (typeof d.file_path === 'string' ? (d.file_path.split('/').pop() || d.file_path) : path)
+      const resultFilename = d?.result?.filename || d?.meta?.filename || ''
+      const source = d?.source || ''
+      const path = d.file_path || d.path || source || resultFilename || d.basename || d.name || d._id?.toString?.() || ''
+      const fileName = d.basename || d.name || resultFilename || (typeof source === 'string' ? (source.split('/').pop() || source) : '') || (typeof path === 'string' ? (path.split('/').pop() || path) : path)
       const url = d.file_url || d.url || ''
       return {
         path,
